@@ -80,10 +80,32 @@ final class SmokeDelegate: NSObject, NSApplicationDelegate {
         let secondImage = Clip(kind: .image, preview: "绿色竖图.png", payloadRef: secondRef, sourceAppName: "演示", pixelWidth: 480, pixelHeight: 640, format: "PNG")
         [first, link, second, image, file, firstImage, secondImage].forEach { store.insert(clip: $0) }
         let group = store.createGroup(name: "常用模板")
-        let template = store.addTemplate(text: "模板回复", groupId: group.id)
+        let template = try! store.addTemplate(text: "模板回复", title: "回复标题", groupId: group.id)
         let model = PanelController.shared.viewModel
         model.prepareForDisplay()
         var checks: [String: Bool] = [:]
+        model.selectedTab = .text
+        checks["text_tab_counts_match_rows"] = model.filteredClips.count == 2 && model.sourceTotal == 2
+            && model.sourceCounts.first?.count == 2
+        model.selectedSourceFilter = "demo.browser"
+        checks["source_filter_preserves_tab_count"] = model.filteredClips.isEmpty && model.sourceTotal == 2
+        settings.enableAppFilter = false
+        checks["disabling_source_filter_restores_rows"] = model.filteredClips.count == 2
+        settings.enableAppFilter = true
+        model.selectedSourceFilter = nil
+        store.markUsed(clip: first)
+        checks["recent_usage_resorts_visible_rows"] = model.filteredClips.first?.id == first.id
+        settings.sortMode = "recent_copied"
+        checks["sort_preference_resorts_visible_rows"] = model.filteredClips.first?.id == second.id
+        settings.sortMode = "recent_used"
+        model.selectedTab = .group(group.id)
+        model.searchText = "回复标题"
+        checks["template_title_search_finds_row"] = model.filteredClips.map(\.id) == [template.id]
+        template.templateTitle = "新标题"
+        checks["changed_title_invalidates_search"] = model.filteredClips.isEmpty
+        template.templateTitle = "回复标题"
+        model.searchText = ""
+        model.selectedTab = .all
         model.toggleMultiSelection()
         model.activateRow(first)
         model.activateRow(link)

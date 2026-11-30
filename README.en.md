@@ -24,6 +24,7 @@
 - **Multi-copy** — use Select on the right of the tabs to combine text, links and text templates in selection order. Search and filters retain selections; preview, reorder, remove and choose newline / blank line / space before copying once and pasting everything with one `⌘V`.
 - **Multiple image copy (test build)** — select image records, reorder them in the thumbnail preview and copy independent original image files together. Text and images use separate batches. The user has tested multiple-image paste in WeChat successfully. Feishu receiver compatibility still needs testing; receivers may show images or file attachments.
 - **Custom template groups** — each group is a tab at the top of the panel; create as many as you like; `⌘G` turns any history entry into a template, exempt from eviction
+- **Template titles and editing** — Find a template by its title or body preview. Click a text template to copy just its body, or choose **More → Edit** to change its title and text.
 - **One-click link opening** — domain highlighted in bold (anti-phishing); click "Open" to jump straight to the browser; hold `⌥` to temporarily choose which browser to use
 - **⋮ More menu** — actions matched to content type: "Copy without formatting" for text, "View large" for images, plus save-to-template / pin / delete
 - **False-trigger protection** — a three-stage state machine (dwell threshold / leave delay / cooldown); suppressed in full-screen apps by default; never triggers in the top screen corners (menu bar & Control Center territory)
@@ -55,7 +56,7 @@ Anti-false-trigger state machine parameters (sensitivity adjustable in Settings)
 
 ### Option 1: Download the DMG (regular users)
 
-1. Download [`Repaste-V0.5.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.5/Repaste-V0.5.dmg) (~2 MB, from GitHub Releases)
+1. Download [`Repaste-V0.6.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6/Repaste-V0.6.dmg) (~2 MB, from GitHub Releases)
 2. Double-click to mount the DMG, then drag **Repaste** into the Applications folder
 3. Open Repaste from Applications
 

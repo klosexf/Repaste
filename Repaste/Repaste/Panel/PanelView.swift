@@ -92,10 +92,12 @@ struct PanelView: View {
             }
         }
         .frame(width: DT.panelWidth)
+        .frame(minHeight: viewModel.isTemplateEditorPresented ? 330 : nil)
         .coordinateSpace(name: Self.coordinateSpaceName)
         .panelShapeBackground(isNotch: viewModel.isNotchMode)
-        .allowsHitTesting(!viewModel.isBatchPreviewPresented)
-        .accessibilityHidden(viewModel.isBatchPreviewPresented)
+        .allowsHitTesting(!viewModel.isBatchPreviewPresented && !viewModel.isTemplateEditorPresented)
+        .accessibilityHidden(viewModel.isBatchPreviewPresented || viewModel.isTemplateEditorPresented)
+        .disabled(viewModel.isTemplateEditorPresented)
         // ⋮ 更多菜单浮层（zIndex 低于图片预览与 toast；点菜单外任意处关闭）。
         // .id(overlayTeardownToken)：浮层归空 0.7s 后代次递增强制拆除浮层子树——
         // 移除 transition 偶发卡住时视图残留（不可见但吞点击），身份重建保证彻底移除
@@ -560,9 +562,9 @@ struct PanelView: View {
                             clip: clip,
                             isSelected: viewModel.selectionIndex == index,
                             isMultiSelecting: viewModel.isMultiSelecting,
-                            batchNumber: viewModel.batchSelection.position(of: clip.id),
-                            isBatchSelectable: viewModel.canBatchSelect(clip),
-                            batchUnavailableReason: viewModel.batchUnavailableReason(clip),
+                            batchNumber: viewModel.isMultiSelecting ? viewModel.batchSelection.position(of: clip.id) : nil,
+                            isBatchSelectable: !viewModel.isMultiSelecting || viewModel.canBatchSelect(clip),
+                            batchUnavailableReason: viewModel.isMultiSelecting ? viewModel.batchUnavailableReason(clip) : "",
                             searchText: viewModel.searchText,
                             onUse: {
                                 viewModel.selectionIndex = index
@@ -646,9 +648,9 @@ struct PanelView: View {
                             clip: clip,
                             isSelected: viewModel.selectionIndex == index,
                             isMultiSelecting: viewModel.isMultiSelecting,
-                            batchNumber: viewModel.batchSelection.position(of: clip.id),
-                            isBatchSelectable: viewModel.canBatchSelect(clip),
-                            batchUnavailableReason: viewModel.batchUnavailableReason(clip),
+                            batchNumber: viewModel.isMultiSelecting ? viewModel.batchSelection.position(of: clip.id) : nil,
+                            isBatchSelectable: !viewModel.isMultiSelecting || viewModel.canBatchSelect(clip),
+                            batchUnavailableReason: viewModel.isMultiSelecting ? viewModel.batchUnavailableReason(clip) : "",
                             searchText: viewModel.searchText,
                             onUse: {
                                 viewModel.selectionIndex = index
@@ -748,7 +750,7 @@ struct PanelView: View {
             dismissLayer { viewModel.closeTemplateMenu() }
                 .allowsHitTesting(viewModel.templateMenuClip != nil)
             if let clip = viewModel.templateMenuClip {
-                TemplateRowMenu(clip: clip) { action in
+                TemplateRowMenu { action in
                     viewModel.closeTemplateMenu()
                     handleTemplateMenuAction(action, for: clip)
                 }
@@ -763,11 +765,11 @@ struct PanelView: View {
 
     /// 模板菜单弹出位置（与历史菜单同规则）
     private var templateMenuPosition: CGPoint {
-        guard let clip = viewModel.templateMenuClip else { return .zero }
+        guard viewModel.templateMenuClip != nil else { return .zero }
         return menuPosition(
             anchor: viewModel.templateMenuAnchor,
             menuWidth: TemplateRowMenu.menuWidth,
-            menuHeight: TemplateRowMenu.estimatedHeight(for: clip)
+            menuHeight: TemplateRowMenu.estimatedHeight
         )
     }
 
@@ -831,10 +833,10 @@ struct PanelView: View {
     /// 分发模板菜单动作到状态机
     private func handleTemplateMenuAction(_ action: TemplateMenuAction, for clip: Clip) {
         switch action {
-        case .use:
-            viewModel.use(clip: clip)
         case .copy:
             viewModel.copyTemplate(clip: clip)
+        case .edit:
+            viewModel.showEditTemplateDialog(clip: clip)
         case .delete:
             viewModel.deleteTemplate(clip: clip)
         }
@@ -875,7 +877,13 @@ struct PanelView: View {
         case .newGroup:
             NewGroupDialogContent(viewModel: viewModel)
         case .newTemplate(let groupId):
-            NewTemplateDialogContent(viewModel: viewModel, groupId: groupId)
+            TemplateEditorDialogContent(viewModel: viewModel, groupId: groupId)
+        case .editTemplate:
+            if let clip = viewModel.templateBeingEdited, let groupId = clip.groupId {
+                TemplateEditorDialogContent(viewModel: viewModel, groupId: groupId, clip: clip)
+            } else {
+                Color.clear.onAppear { viewModel.cancelDialog() }
+            }
         case .saveToGroup(let clipId):
             if let clip = viewModel.clips.first(where: { $0.id == clipId }) {
                 SaveToGroupDialogContent(viewModel: viewModel, clip: clip)

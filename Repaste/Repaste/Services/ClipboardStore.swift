@@ -127,9 +127,8 @@ final class ClipboardStore {
         }
     }
 
-    /// 新建文本模板条目（内容即条目：preview 前 200 字、全文存 payloadText、pinned 不参与淘汰）
-    @discardableResult
-    func addTemplate(text: String, groupId: UUID) -> Clip {
+    /// 新建文本模板，标题与剪贴板正文分别存储。
+    func addTemplate(text: String, title: String, groupId: UUID) throws -> Clip {
         let clip = Clip(
             kind: .text,
             preview: PasteboardReader.previewText(from: text),
@@ -137,11 +136,32 @@ final class ClipboardStore {
             byteSize: text.utf8.count,
             pinned: true,
             groupId: groupId,
+            templateTitle: title,
             sortIndex: nextSortIndex(inGroup: groupId)
         )
         context.insert(clip)
-        save()
+        try saveTemplateChanges()
         return clip
+    }
+
+    /// 在原条目上更新标题及可编辑的正文，保留分组和排序。
+    func updateTemplate(_ clip: Clip, title: String, text: String?) throws {
+        clip.templateTitle = title
+        if let text, clip.hasEditableTemplateBody {
+            clip.payloadText = text
+            clip.preview = clip.kindEnum == .link ? text : PasteboardReader.previewText(from: text)
+            clip.byteSize = text.utf8.count
+        }
+        try saveTemplateChanges()
+    }
+
+    private func saveTemplateChanges() throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// 复制历史条目为模板（图片类落一份独立文件副本，避免与历史条目共享 payloadRef）
@@ -162,6 +182,7 @@ final class ClipboardStore {
             byteSize: source.byteSize,
             pinned: true,
             groupId: groupId,
+            templateTitle: source.templateTitle,
             pixelWidth: source.pixelWidth,
             pixelHeight: source.pixelHeight,
             format: source.format,

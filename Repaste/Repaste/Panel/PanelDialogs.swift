@@ -2,7 +2,7 @@
 //  PanelDialogs.swift
 //  Repaste
 //
-//  面板内浮层弹窗：新建模板组 / 新建模板 / 存入模板组 / 重命名组 / 删除组
+//  面板内浮层弹窗：模板编辑、模板组管理、存入模板组等
 //  （半透明遮罩 + dialogRadius 20 圆角卡片；哑光纯黑，不用系统 NSAlert）
 //
 
@@ -13,20 +13,30 @@ import SwiftUI
 /// 弹窗卡片外壳：标题 15pt fgStrong + 副标题 muted + 内容区 + 右下角「取消 / 主按钮」
 struct PanelDialogCard<Content: View>: View {
     let title: String
+    var titleContext: String? = nil
     var subtitle: String? = nil
     let cancelTitle: String
     let confirmTitle: String
     /// 主按钮底色（默认强调紫；删除确认传 danger）
     var confirmColor: Color = DT.accentBtn
+    var isConfirmEnabled = true
     let onCancel: () -> Void
     let onConfirm: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(DT.fgStrong)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(DT.fgStrong)
+                if let titleContext {
+                    Text("· \(titleContext)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(DT.muted)
+                        .lineLimit(1)
+                }
+            }
             if let subtitle {
                 Text(subtitle)
                     .font(.system(size: 11.5))
@@ -40,6 +50,8 @@ struct PanelDialogCard<Content: View>: View {
                 Spacer(minLength: 0)
                 SolidButton(title: cancelTitle, action: onCancel)
                 DialogPrimaryButton(title: confirmTitle, color: confirmColor, action: onConfirm)
+                    .disabled(!isConfirmEnabled)
+                    .opacity(isConfirmEnabled ? 1 : 0.45)
             }
             .padding(.top, 18)
         }
@@ -120,7 +132,7 @@ struct DialogTextField: View {
     }
 }
 
-/// 弹窗多行输入（InnerCard 样式 TextEditor，高约 120；Enter 换行、⌘Enter 提交）
+/// 弹窗多行输入（Enter 换行、⌘Enter 提交）
 struct DialogTextEditor: View {
     let placeholder: String
     @Binding var text: String
@@ -143,10 +155,11 @@ struct DialogTextEditor: View {
                 TextEditor(text: $text)
                     .font(.system(size: 13))
                     .foregroundStyle(DT.fg)
+                    .accessibilityLabel("正文")
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .frame(height: 120)
+                    .frame(height: 100)
                     .focused($focused)
                     .onKeyPress { keyPress in
                         // ⌘Return 提交（普通 Return 在多行输入框内换行）
@@ -160,7 +173,6 @@ struct DialogTextEditor: View {
             RoundedRectangle(cornerRadius: DT.innerCardRadius, style: .continuous)
                 .strokeBorder(focused ? DT.accent : .clear, lineWidth: 1)
         )
-        .onAppear { focused = true }
     }
 }
 
@@ -325,31 +337,42 @@ struct NewGroupDialogContent: View {
     }
 }
 
-// MARK: - 新建模板弹窗
+// MARK: - 新建与编辑模板弹窗
 
-/// 新建模板弹窗内容（归属即当前组；不命名，直接填内容）
-struct NewTemplateDialogContent: View {
+struct TemplateEditorDialogContent: View {
     @Bindable var viewModel: PanelViewModel
     let groupId: UUID
-
-    /// 当前组名（弹窗标题用）
-    private var groupName: String {
-        viewModel.groups.first { $0.id == groupId }?.name ?? ""
-    }
+    var clip: Clip?
 
     var body: some View {
         PanelDialogCard(
-            title: "新建模板 · \(groupName)",
-            subtitle: "归属即当前模板组，无「归组」选择，也不命名——直接填内容。",
+            title: clip == nil ? "新建模板" : "编辑模板",
+            titleContext: viewModel.groups.first { $0.id == groupId }?.name,
             cancelTitle: "取消",
             confirmTitle: "保存",
+            isConfirmEnabled: viewModel.canSaveTemplate,
             onCancel: { viewModel.cancelDialog() },
-            onConfirm: { viewModel.confirmNewTemplate() }
+            onConfirm: { viewModel.confirmTemplate() }
         ) {
-            VStack(alignment: .leading, spacing: 6) {
-                DialogFieldLabel(text: "内容")
-                DialogTextEditor(placeholder: "静态文本即可。", text: $viewModel.templateContentInput) {
-                    viewModel.confirmNewTemplate()
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    DialogFieldLabel(text: "标题")
+                    DialogTextField(placeholder: "输入便于识别的标题", text: $viewModel.templateTitleInput) {
+                        viewModel.confirmTemplate()
+                    }
+                    .accessibilityLabel("标题")
+                }
+                if let clip, !clip.hasEditableTemplateBody {
+                    DialogFieldLabel(text: clip.preview)
+                        .lineLimit(1)
+                } else {
+                    VStack(alignment: .leading, spacing: 5) {
+                        DialogFieldLabel(text: "正文")
+                        DialogTextEditor(placeholder: "输入要复制的内容", text: $viewModel.templateContentInput) {
+                            viewModel.confirmTemplate()
+                        }
+                        DialogFieldLabel(text: clip?.kindEnum == .link ? "输入完整的 http 或 https 链接" : "点击模板时复制正文")
+                    }
                 }
             }
         }
@@ -367,7 +390,7 @@ struct SaveToGroupDialogContent: View {
     var body: some View {
         PanelDialogCard(
             title: "存入模板组",
-            subtitle: "把这条历史沉淀为模板（等价 ⌘G），不命名，存后不参与 200 条淘汰。",
+            subtitle: "保存后可在模板组里编辑标题。",
             cancelTitle: "取消",
             confirmTitle: "保存",
             onCancel: { viewModel.cancelDialog() },

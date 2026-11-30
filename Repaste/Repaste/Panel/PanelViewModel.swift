@@ -56,6 +56,8 @@ enum PanelDialog: Equatable {
     case newGroup
     /// 新建模板（模板 tab 底部「＋ 新建模板」触发；值为目标组 id）
     case newTemplate(UUID)
+    /// 编辑模板（值为模板条目 id）
+    case editTemplate(UUID)
     /// 存入模板组（⋮ 菜单 / ⌘G 触发；值为源历史条目 id）
     case saveToGroup(UUID)
     /// 重命名模板组（值为组 id）
@@ -99,7 +101,7 @@ final class PanelViewModel {
         didSet { resetSelection() }
     }
 
-    /// 搜索关键词（preview / payloadText 包含匹配，大小写不敏感）
+    /// 搜索关键词（模板标题、预览或正文包含匹配，大小写不敏感）
     var searchText: String = "" {
         didSet { resetSelection() }
     }
@@ -146,7 +148,8 @@ final class PanelViewModel {
     /// 弹窗输入：模板组名称（新建组 / 重命名 / 存入时当场新建共用）
     var groupNameInput: String = ""
 
-    /// 弹窗输入：模板内容（新建模板；内容即条目，不命名）
+    /// 新建和编辑模板共用的标题和正文草稿
+    var templateTitleInput: String = ""
     var templateContentInput: String = ""
 
     /// 存入模板组弹窗：选中的目标组 id（nil = 「＋ 新建模板组…」当场新建）
@@ -250,7 +253,7 @@ final class PanelViewModel {
         // 浮层状态复位（菜单 / 图片预览 / 弹窗 / toast / 浏览器选择浮层）
         moreMenuClip = nil
         previewingClip = nil
-        activeDialog = nil
+        cancelDialog()
         templateMenuClip = nil
         draggingTemplateId = nil
         browserChooserClip = nil
@@ -313,14 +316,42 @@ final class PanelViewModel {
     }
 
     /// 过滤排序后的列表：
-    /// 非模板条目（groupId == nil）+ Tab 类型过滤 + 搜索（preview/payloadText 包含，大小写不敏感）
+    /// Tab 类型过滤 + 搜索（模板标题、预览或正文包含，大小写不敏感）
     /// + 来源过滤（bundleId 相等或都是未知）；
     /// 排序：模板组 tab 按组内 sortIndex 升序（拖拽排序的持久化依据）；
     /// 其余 pinned 置顶（同组内时间降序）——
     /// - 最近复制优先（recent_copied）：按 createdAt 降序
     /// - 最近操作优先（recent_used）：按 max(createdAt, lastUsedAt) 降序（点击使用即置顶）
-    var filteredClips: [Clip] {
-        var result = tabAndSearchFiltered
+    var filteredClips: [Clip] { listSnapshot.rows }
+
+    private struct ListSnapshot {
+        var rows: [Clip]
+        var sources: [SourceCount]
+        var sourceTotal: Int
+    }
+
+    // All inputs are main-actor models. Share one result between layout, keyboard
+    // selection and the list, invalidating it when any field used below changes.
+    @ObservationIgnored private var cachedList: ListSnapshot?
+
+    private var listSnapshot: ListSnapshot {
+        access(keyPath: \.listSnapshot)
+        if let cachedList { return cachedList }
+        let snapshot = withObservationTracking {
+            makeListSnapshot()
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.withMutation(keyPath: \.listSnapshot) { self.cachedList = nil }
+            }
+        }
+        cachedList = snapshot
+        return snapshot
+    }
+
+    private func makeListSnapshot() -> ListSnapshot {
+        let matches = tabAndSearchFiltered
+        var result = matches
 
         // 来源过滤（模板组 tab 不适用；开关关闭时忽略）
         if !isGroupTab, settings.enableAppFilter, let filter = selectedSourceFilter {
@@ -335,12 +366,14 @@ final class PanelViewModel {
         // 排序：模板组 tab 按 sortIndex 升序；其余 pinned 置顶 + 按排序模式时间降序
         let groupTab = isGroupTab
         let recentUsedFirst = settings.sortMode == "recent_used"
-        return result.sorted { a, b in
+        result.sort { a, b in
             if groupTab { return Self.templateOrder(a, b) }
             if a.pinned != b.pinned { return a.pinned }
             if recentUsedFirst { return Self.activityDate(a) > Self.activityDate(b) }
             return a.createdAt > b.createdAt
         }
+        return ListSnapshot(rows: result, sources: showsSourceBar ? countSources(in: matches) : [],
+                            sourceTotal: matches.count)
     }
 
     /// Tab + 搜索过滤结果（不含来源过滤；供来源计数与「全部来源」总数）
@@ -360,23 +393,24 @@ final class PanelViewModel {
             result = clips.filter { $0.groupId == id }
         }
 
-        // 搜索：preview / payloadText 包含，大小写不敏感
         let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !keyword.isEmpty {
             result = result.filter { clip in
                 clip.preview.localizedCaseInsensitiveContains(keyword)
                     || (clip.payloadText?.localizedCaseInsensitiveContains(keyword) ?? false)
+                    || (clip.isTemplate && clip.displayTemplateTitle.localizedCaseInsensitiveContains(keyword))
             }
         }
         return result
     }
 
     /// 来源计数（当前 Tab+搜索条件下的来源条目；模板组 tab 时为空）
-    var sourceCounts: [SourceCount] {
-        guard showsSourceBar else { return [] }
+    var sourceCounts: [SourceCount] { listSnapshot.sources }
+
+    private func countSources(in matches: [Clip]) -> [SourceCount] {
         var counts: [String: (name: String, count: Int, iconPath: String?)] = [:]
         var order: [String] = []
-        for clip in tabAndSearchFiltered {
+        for clip in matches {
             let key = clip.sourceBundleId ?? Self.unknownSourceKey
             if let existing = counts[key] {
                 counts[key] = (existing.name, existing.count + 1, existing.iconPath)
@@ -399,7 +433,7 @@ final class PanelViewModel {
 
     /// 「全部来源」计数（当前 Tab+搜索条件下的总条数）
     var sourceTotal: Int {
-        tabAndSearchFiltered.count
+        listSnapshot.sourceTotal
     }
 
     /// 是否完全没有历史（非模板条目为 0 → 大空态文案）
@@ -407,14 +441,21 @@ final class PanelViewModel {
         !clips.contains { $0.groupId == nil }
     }
 
-    /// 面板高度相关状态指纹（列表规模 / 来源条与提示条显隐 / 模板组数量 / 模板 tab 底部操作区显隐变化时改变；
-    /// 供 PanelController 观察并重算面板高度）
+    var isTemplateEditorPresented: Bool {
+        switch activeDialog {
+        case .newTemplate, .editTemplate: true
+        default: false
+        }
+    }
+
+    /// 面板高度相关状态指纹，供 PanelController 观察并重算面板高度
     var contentSizeRevision: Int {
         filteredClips.count &* 31
             &+ (showsSourceBar ? 1 : 0)
             &+ (showsPausedBanner ? 2 : 0)
             &+ (isGroupTab ? 4 : 0)
             &+ (isMultiSelecting ? 8 : 0)
+            &+ (isTemplateEditorPresented ? 16 : 0)
             &+ groups.count
     }
 
@@ -759,6 +800,10 @@ final class PanelViewModel {
 
     /// 取消当前弹窗（esc / 取消按钮 / 点遮罩）
     func cancelDialog() {
+        if isTemplateEditorPresented {
+            templateTitleInput = ""
+            templateContentInput = ""
+        }
         activeDialog = nil
     }
 
@@ -793,20 +838,68 @@ final class PanelViewModel {
     /// 打开「新建模板」弹窗（模板 tab 底部「＋ 新建模板」触发；归属即当前组）
     func showNewTemplateDialog() {
         guard let groupId = currentGroupId else { return }
+        templateTitleInput = ""
         templateContentInput = ""
         activeDialog = .newTemplate(groupId)
     }
 
-    /// 确认新建模板：内容即条目（不命名）
-    func confirmNewTemplate() {
-        guard case .newTemplate(let groupId) = activeDialog else { return }
-        let content = templateContentInput
-        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        store.addTemplate(text: content, groupId: groupId)
-        templateContentInput = ""
-        activeDialog = nil
+    func showEditTemplateDialog(clip: Clip) {
+        guard clip.isTemplate else { return }
+        templateTitleInput = clip.displayTemplateTitle
+        templateContentInput = clip.payloadText ?? ""
+        activeDialog = .editTemplate(clip.id)
+    }
+
+    var templateBeingEdited: Clip? {
+        guard case .editTemplate(let id) = activeDialog else { return nil }
+        return clips.first { $0.id == id }
+    }
+
+    var canSaveTemplate: Bool {
+        guard !templateTitleInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        switch activeDialog {
+        case .newTemplate:
+            return !templateContentInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .editTemplate:
+            guard let clip = templateBeingEdited else { return false }
+            if !clip.hasEditableTemplateBody { return true }
+            if clip.kindEnum == .link {
+                return PasteboardReader.linkIfNeeded(templateContentInput) != nil
+            }
+            return !templateContentInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default:
+            return false
+        }
+    }
+
+    func confirmTemplate() {
+        guard canSaveTemplate else { return }
+        let title = templateTitleInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item: Clip
+        do {
+            switch activeDialog {
+            case .newTemplate(let groupId):
+                item = try store.addTemplate(text: templateContentInput, title: title, groupId: groupId)
+            case .editTemplate:
+                guard let clip = templateBeingEdited else { return }
+                let text = clip.kindEnum == .link
+                    ? PasteboardReader.linkIfNeeded(templateContentInput)
+                    : (clip.hasEditableTemplateBody ? templateContentInput : nil)
+                try store.updateTemplate(clip, title: title, text: text)
+                item = clip
+            default:
+                return
+            }
+        } catch {
+            showToast("保存失败，请重试")
+            return
+        }
+        let isEditing = templateBeingEdited != nil
+        cancelDialog()
         reload()
-        resetSelection()
+        if !filteredClips.contains(where: { $0.id == item.id }) { searchText = "" }
+        selectionIndex = filteredClips.firstIndex { $0.id == item.id }
+        showToast(isEditing ? "已保存修改" : "已新建模板")
     }
 
     /// 确认存入模板组：目标组可选已有或当场新建；以该历史条目内容复制出一条模板

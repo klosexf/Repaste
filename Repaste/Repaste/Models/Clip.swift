@@ -52,6 +52,9 @@ final class Clip {
     /// 非 nil = 属于某模板组（隐含 pinned，不参与淘汰），值为该组的 id
     var groupId: UUID?
 
+    /// 模板自定义标题。旧模板和从历史存入的模板可从内容生成显示标题。
+    var templateTitle: String?
+
     /// 模板条目组内排序序号（升序展示；仅模板条目使用，历史条目忽略该字段）
     var sortIndex: Int?
 
@@ -74,6 +77,21 @@ final class Clip {
     /// 类型枚举（无法识别的存量值按文本处理）
     var kindEnum: ClipKind { ClipKind(rawValue: kind) ?? .text }
 
+    var hasEditableTemplateBody: Bool {
+        kindEnum == .text || kindEnum == .link
+    }
+
+    var displayTemplateTitle: String {
+        if let templateTitle, !templateTitle.isEmpty { return templateTitle }
+        let source = kindEnum == .text ? (payloadText ?? preview) : preview
+        let firstLine = source.drop(while: \.isWhitespace)
+            .prefix(while: { !$0.isNewline })
+            .trimmingCharacters(in: .whitespaces)
+        let title = firstLine.prefix(23)
+        if title.isEmpty { return "未命名模板" }
+        return title.count > 22 ? String(title.prefix(22)) + "…" : String(title)
+    }
+
     // MARK: 初始化
 
     init(
@@ -89,6 +107,7 @@ final class Clip {
         lastUsedAt: Date? = nil,
         pinned: Bool = false,
         groupId: UUID? = nil,
+        templateTitle: String? = nil,
         pixelWidth: Int? = nil,
         pixelHeight: Int? = nil,
         format: String? = nil,
@@ -107,6 +126,7 @@ final class Clip {
         self.lastUsedAt = lastUsedAt
         self.pinned = pinned
         self.groupId = groupId
+        self.templateTitle = templateTitle
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.format = format

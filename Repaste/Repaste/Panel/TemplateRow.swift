@@ -3,7 +3,7 @@
 //  Repaste
 //
 //  模板条目行 + 模板行 ⋮ 菜单 + 拖拽排序代理
-//  （模板组 tab 内平铺的简洁列表行：内容两行截断 + 右侧 ⋮；无类型标签列）
+//  （模板组 tab 内平铺标题和正文摘要，右侧保留 ⋮）
 //
 
 import SwiftUI
@@ -12,10 +12,10 @@ import SwiftUI
 
 /// 模板行 ⋮ 菜单动作（由 PanelView 分发到 PanelViewModel）
 enum TemplateMenuAction {
-    /// 使用（写剪贴板 + 收起面板）
-    case use
     /// 复制（写剪贴板，面板不收起）
     case copy
+    /// 编辑标题和正文
+    case edit
     /// 删除（只删该模板条目，不动历史）
     case delete
 }
@@ -44,18 +44,21 @@ struct TemplateRow: View {
     @State private var moreButtonFrame: CGRect = .zero
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(spacing: 10) {
             if isMultiSelecting {
                 BatchSelectionBadge(number: batchNumber, isEnabled: isBatchSelectable)
-                    .padding(.top, 3)
             }
-            // 内容两行截断（模板都是静态文本，无类型标签列；搜索命中段高亮）
-            SearchHighlight.text(clip.preview, keyword: searchText)
-                .font(.system(size: 13))
-                .foregroundStyle(DT.fg)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 3)
+            VStack(alignment: .leading, spacing: 3) {
+                SearchHighlight.text(clip.displayTemplateTitle, keyword: searchText)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(DT.fgStrong)
+                    .lineLimit(1)
+                SearchHighlight.text(clip.preview, keyword: searchText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DT.muted)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !isMultiSelecting { moreButton }
         }
         .padding(.horizontal, 12)
@@ -72,7 +75,7 @@ struct TemplateRow: View {
         .contentShape(RoundedRectangle(cornerRadius: DT.innerCardRadius, style: .continuous))
         .onTapGesture(perform: onUse)
         .accessibilityElement(children: isMultiSelecting ? .ignore : .contain)
-        .accessibilityLabel(clip.preview)
+        .accessibilityLabel(clip.displayTemplateTitle)
         .accessibilityValue(isMultiSelecting ? (batchNumber.map { "已选，第 \($0) 项" } ?? (isBatchSelectable ? "未选中" : batchUnavailableReason)) : "")
         .help(isMultiSelecting && !isBatchSelectable ? batchUnavailableReason : "")
         .accessibilityAddTraits(.isButton)
@@ -108,6 +111,7 @@ struct TemplateRow: View {
                 )
         }
         .buttonStyle(.mattePress)
+        .accessibilityLabel("更多")
         // 持续跟踪按钮在面板坐标系中的 frame（列表滚动时同步更新，供菜单弹出定位）
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(PanelView.coordinateSpaceName))
@@ -119,10 +123,8 @@ struct TemplateRow: View {
 
 // MARK: - 模板行 ⋮ 菜单浮层
 
-/// 模板行 ⋮ 菜单浮层（自绘哑光黑：使用 / 复制 / 删除；与 ClipMoreMenu 同风格）
+/// 模板行 ⋮ 菜单浮层（复制 / 编辑 / 删除）
 struct TemplateRowMenu: View {
-    /// 目标模板条目
-    let clip: Clip
     /// 菜单项动作回调
     let onAction: (TemplateMenuAction) -> Void
 
@@ -134,8 +136,8 @@ struct TemplateRowMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            item(.use, icon: "doc.on.clipboard", title: "使用")
             item(.copy, icon: "doc.on.doc", title: "复制")
+            item(.edit, icon: "pencil", title: "编辑")
             separator
             item(.delete, icon: "trash", title: "删除", isDanger: true)
         }
@@ -198,9 +200,7 @@ struct TemplateRowMenu: View {
     // MARK: 高度估算
 
     /// 菜单高度估算（供弹出方向上下翻转判断；行高 33、分隔线 11、容器 padding 12）
-    static func estimatedHeight(for clip: Clip) -> CGFloat {
-        12 + 3 * 33 + 11
-    }
+    static let estimatedHeight: CGFloat = 12 + 3 * 33 + 11
 }
 
 // MARK: - 拖拽排序代理
