@@ -1,10 +1,26 @@
 import AppKit
+import SwiftUI
+
+// Read the current AppKit geometry even while the panel is resizing.
+private final class TabMarkerView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+struct TabMarker: NSViewRepresentable {
+    let title: String
+
+    func makeNSView(context: Context) -> NSView { TabMarkerView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        PanelRegression.markers.setObject(nsView, forKey: title as NSString)
+    }
+}
 
 // Compiled into the isolated smoke app only.
 @MainActor
 enum PanelRegression {
     static var measurements = 0
-    static var tabFrames: [String: CGRect] = [:]
+    static let markers = NSMapTable<NSString, NSView>.strongToWeakObjects()
 
     private static func require(_ condition: Bool, _ message: String) {
         if !condition {
@@ -30,17 +46,25 @@ enum PanelRegression {
         return nil
     }
 
-    private static func click(_ title: String, in panel: NSWindow) {
-        guard let rect = tabFrames[title], let host = panel.contentView?.subviews.first else {
+    private static func click(_ title: String, in panel: NSWindow, toolbarY: CGFloat) -> String {
+        guard let marker = markers.object(forKey: title as NSString), marker.window === panel else {
             fatalError("Missing tab geometry for \(title)")
         }
-        let location = host.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+        let rect = marker.convert(marker.bounds, to: nil)
+        let location = NSPoint(x: rect.midX, y: rect.midY)
+        let diagnostic = "tab=\(rect) panel=\(panel.frame)"
+        let screenY = panel.convertPoint(toScreen: location).y
+        require(abs(screenY - toolbarY) < 3, "Toolbar moved from \(toolbarY) to \(screenY) while targeting \(title): \(diagnostic)")
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
-            NSApp.postEvent(event, atStart: false)
         }
+        // Use the same layout for the entire click, including its release. A queued
+        // window-local event can outlive the frame its coordinates were calculated in.
+        NSApp.sendEvent(event(.leftMouseDown))
+        NSApp.sendEvent(event(.leftMouseUp))
+        return diagnostic
     }
 
     private static func scrollList(in panel: NSWindow) async -> CGFloat {
@@ -91,13 +115,15 @@ enum PanelRegression {
         let tabs: [(String, PanelTab)] = [("文本", .text), ("图片", .image), ("测试模板", .group(group.id)),
                                           ("链接", .link), ("全部", .all), ("全部", .all)]
         let initial = measurements
+        guard let first = markers.object(forKey: "全部") else { fatalError("Tab bar did not appear") }
+        let toolbarY = panel.convertToScreen(first.convert(first.bounds, to: nil)).midY
         for block in 1...6 {
             let start = measurements
             for _ in 0..<3 {
                 for (title, tab) in tabs {
-                    click(title, in: panel)
+                    let diagnostic = click(title, in: panel, toolbarY: toolbarY)
                     try? await Task.sleep(for: .milliseconds(32))
-                    await waitFor({ model.selectedTab == tab }, "Missed \(title) at \(String(describing: tabFrames[title])) in \(mode), block \(block)")
+                    await waitFor({ model.selectedTab == tab }, "Missed \(title) in \(mode), block \(block): \(diagnostic), selected=\(model.selectedTab), visible=\(panel.isVisible), expanded=\(controller.isPanelExpanded)")
                     require(measurements - start <= 36, "More than 36 measurements in block \(block) of 18 clicks (\(measurements - start))")
                 }
             }
@@ -131,8 +157,9 @@ enum PanelRegression {
             require(model.selectedTab == tab, "Reopen lost selected tab \(tab)")
         }
         await waitFor({
-            guard let rect = tabFrames[lastGroup.name] else { return false }
-            return rect.minX >= 0 && rect.maxX <= controller.panelHitFrame(tolerance: 0).width
+            guard let marker = markers.object(forKey: lastGroup.name as NSString),
+                  marker.window?.isVisible == true, !marker.bounds.isEmpty else { return false }
+            return marker.visibleRect.width >= marker.bounds.width - 1
         }, "Selected group stayed offscreen after reopening")
         controller.hide()
         await waitFor({ !controller.isPanelVisible }, "Panel did not finish closing before group deletion")

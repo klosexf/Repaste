@@ -179,6 +179,8 @@ struct PanelView: View {
         .onKeyPress { press in
             handleKeyPress(press)
         }
+        // 列表切换后，内容和窗口可能分两帧更新。固定顶边，避免标签随高度差上下移动。
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: 头部行（搜索框 + 设置 / 退出按钮）
