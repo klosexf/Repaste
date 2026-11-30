@@ -308,6 +308,8 @@ struct PanelView: View {
                             viewModel.selectedTab = item.tab
                         } label: {
                             PillChip(title: item.title, isSelected: viewModel.selectedTab == item.tab)
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.mattePress)
                         .id(item.id)

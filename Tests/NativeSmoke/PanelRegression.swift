@@ -46,14 +46,15 @@ enum PanelRegression {
         return nil
     }
 
-    private static func click(_ title: String, in panel: NSWindow, toolbarY: CGFloat) -> String {
+    private static func click(_ title: String, in panel: NSWindow, toolbarY: CGFloat, anchor: UnitPoint) -> String {
         guard let marker = markers.object(forKey: title as NSString), marker.window === panel else {
             fatalError("Missing tab geometry for \(title)")
         }
         let rect = marker.convert(marker.bounds, to: nil)
-        let location = NSPoint(x: rect.midX, y: rect.midY)
-        let diagnostic = "tab=\(rect) panel=\(panel.frame)"
-        let screenY = panel.convertPoint(toScreen: location).y
+        let inset = rect.insetBy(dx: 3, dy: 2)
+        let location = NSPoint(x: inset.minX + inset.width * anchor.x, y: inset.maxY - inset.height * anchor.y)
+        let diagnostic = "click=\(location) tab=\(rect) panel=\(panel.frame)"
+        let screenY = panel.convertPoint(toScreen: NSPoint(x: rect.midX, y: rect.midY)).y
         require(abs(screenY - toolbarY) < 3, "Toolbar moved from \(toolbarY) to \(screenY) while targeting \(title): \(diagnostic)")
         func event(_ type: NSEvent.EventType) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
@@ -117,11 +118,13 @@ enum PanelRegression {
         let initial = measurements
         guard let first = markers.object(forKey: "全部") else { fatalError("Tab bar did not appear") }
         let toolbarY = panel.convertToScreen(first.convert(first.bounds, to: nil)).midY
-        for block in 1...6 {
+        let clickAnchors: [UnitPoint] = [.center, .leading, .trailing, .top, .bottom, .center]
+        for (index, anchor) in clickAnchors.enumerated() {
+            let block = index + 1
             let start = measurements
             for _ in 0..<3 {
                 for (title, tab) in tabs {
-                    let diagnostic = click(title, in: panel, toolbarY: toolbarY)
+                    let diagnostic = click(title, in: panel, toolbarY: toolbarY, anchor: anchor)
                     try? await Task.sleep(for: .milliseconds(32))
                     await waitFor({ model.selectedTab == tab }, "Missed \(title) in \(mode), block \(block): \(diagnostic), selected=\(model.selectedTab), visible=\(panel.isVisible), expanded=\(controller.isPanelExpanded)")
                     require(measurements - start <= 36, "More than 36 measurements in block \(block) of 18 clicks (\(measurements - start))")
@@ -133,7 +136,7 @@ enum PanelRegression {
         let distance = await scrollList(in: panel)
         try? await Task.sleep(for: .milliseconds(200))
         require(measurements == beforeScroll, "Scrolling triggered \(measurements - beforeScroll) window measurements")
-        print("PASS \(mode): 108 tab clicks, \(beforeScroll - initial) measurements, scrolled \(distance) points")
+        print("PASS \(mode): 108 center and edge tab clicks, \(beforeScroll - initial) measurements, scrolled \(distance) points")
         if CommandLine.arguments.contains("--check-restoration") {
             await checkRestoration(controller, group: group, otherMode: mode == .notch ? .centered : .notch)
         }

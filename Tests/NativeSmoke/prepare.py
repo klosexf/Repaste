@@ -32,7 +32,9 @@ def instrument(file, anchor, addition):
 
 instrument("PanelController.swift", "private func computePanelFrame(screen: NSScreen) -> NSRect {",
            "\n        PanelRegression.measurements += 1")
-instrument("PanelView.swift", "PillChip(title: item.title, isSelected: viewModel.selectedTab == item.tab)",
+instrument("PanelView.swift", "PillChip(title: item.title, isSelected: viewModel.selectedTab == item.tab)\n"
+           "                                .padding(.vertical, 4)\n"
+           "                                .contentShape(Rectangle())",
            "\n                                .background(TabMarker(title: item.title).allowsHitTesting(false))")
 provider = source / "Services/ModelContainerProvider.swift"
 provider.write_text(provider.read_text().replace(

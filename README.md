@@ -77,11 +77,11 @@
 
 ### 方式一：下载 DMG（普通用户）
 
-1. 下载 [`Repaste-V0.6.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6/Repaste-V0.6.dmg)（约 2 MB，从 GitHub Releases 下载）
+1. 下载 [`Repaste-V0.6.1.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6.1/Repaste-V0.6.1.dmg)（约 2 MB，从 GitHub Releases 下载）
 2. 双击挂载 DMG，把 **Repaste** 拖到「应用程序」文件夹
 3. 在「应用程序」中打开 Repaste
 
-> 当前版本面向开发者分发，未做付费 Apple Developer 代码签名。首次启动时 macOS 可能提示「无法打开，因为来自身份不明的开发者」「无法验证开发者」或「无法检查是否包含恶意软件」，这是未签名应用的正常拦截，可按以下任一方式放行：
+> 当前版本使用 Apple Development 证书签名，未经 Apple 公证。首次启动时，macOS 可能要求额外确认。
 >
 > 1. **系统设置放行**：系统设置 → 隐私与安全性 → 安全性，滚到底部点击「仍要打开」。
 > 2. **右键打开**：在 Finder 的「应用程序」中找到 Repaste，右键 → 打开，在弹出的确认框中点击「打开」。

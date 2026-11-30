@@ -56,11 +56,11 @@ Anti-false-trigger state machine parameters (sensitivity adjustable in Settings)
 
 ### Option 1: Download the DMG (regular users)
 
-1. Download [`Repaste-V0.6.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6/Repaste-V0.6.dmg) (~2 MB, from GitHub Releases)
+1. Download [`Repaste-V0.6.1.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6.1/Repaste-V0.6.1.dmg) (~2 MB, from GitHub Releases)
 2. Double-click to mount the DMG, then drag **Repaste** into the Applications folder
 3. Open Repaste from Applications
 
-> This build is distributed for developers and is not signed with a paid Apple Developer certificate. On first launch, macOS may show "cannot be opened because it is from an unidentified developer", "cannot verify the developer", or "cannot check it for malicious software". This is the normal Gatekeeper block for unsigned apps; allow it via any of the following:
+> This build is signed with an Apple Development certificate and has not been notarized by Apple. macOS may ask for additional confirmation on first launch.
 >
 > 1. **System Settings**: System Settings -> Privacy & Security -> Security, scroll to the bottom and click "Open Anyway".
 > 2. **Right-click open**: Find Repaste in the Applications folder in Finder, right-click -> Open, then click "Open" in the confirmation dialog.
