@@ -1,0 +1,23 @@
+name: Repaste macOS
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  panel:
+    name: Panel regression
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift tests
+        run: swift test
+      - name: Native panel clicks, scrolling and tab restoration
+        run: python3 Tests/NativeSmoke/prepare.py --check-panel

@@ -289,7 +289,7 @@ struct GeneralSettingsCards: View {
             // 面板
             SettingsGroupCard(title: "面板") {
                 VStack(alignment: .leading, spacing: 14) {
-                    SettingsRow(title: "打开历史时默认显示") {
+                    SettingsRow(title: "启动后首次打开时显示") {
                         SettingsPicker(
                             options: [
                                 PickerOption("all", "全部"),

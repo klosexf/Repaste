@@ -1,19 +1,40 @@
 """Build an isolated, in-memory native smoke app using the production panel code.
 
 Run: python3 Tests/NativeSmoke/prepare.py
-Open the printed app path. Startup checks write results.json beside the app project.
+Run both automated panel checks: python3 Tests/NativeSmoke/prepare.py --check-panel
+Open the printed app path in manual mode. Startup checks write results.json beside the app project.
+Run its Contents/MacOS/Repaste executable with --stress-tabs to exercise the real panel.
 The test app has its own bundle ID, no clipboard monitoring and no global hotkey.
 """
 from pathlib import Path
+import argparse
 import os
 import shutil
 import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[2]
-scratch = Path(tempfile.mkdtemp(prefix="repaste-multi-copy-smoke-"))
-shutil.copytree(repo / "Repaste", scratch / "Repaste", ignore=shutil.ignore_patterns("xcuserdata", ".DS_Store"))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--check-panel", action="store_true", help="Build and run both panel regression checks")
+args = parser.parse_args()
+temporary = tempfile.TemporaryDirectory(prefix="repaste-panel-check-") if args.check_panel else None
+scratch = Path(temporary.name if temporary else tempfile.mkdtemp(prefix="repaste-multi-copy-smoke-"))
+shutil.copytree(repo / "Repaste", scratch / "Repaste", ignore=shutil.ignore_patterns("xcuserdata", ".DS_Store", ".tmp-inner-git-backup"))
 source = scratch / "Repaste/Repaste"
+shutil.copy2(Path(__file__).with_name("PanelRegression.swift"), source)
+# Instrument only the temporary app. Fail explicitly if a refactor moves either probe.
+def instrument(file, anchor, addition):
+    path = source / "Panel" / file
+    text = path.read_text()
+    if text.count(anchor) != 1:
+        raise RuntimeError(f"Update panel regression probe for {file}: {anchor}")
+    path.write_text(text.replace(anchor, anchor + addition))
+
+instrument("PanelController.swift", "private func computePanelFrame(screen: NSScreen) -> NSRect {",
+           "\n        PanelRegression.measurements += 1")
+instrument("PanelView.swift", "PillChip(title: item.title, isSelected: viewModel.selectedTab == item.tab)",
+           "\n                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) }"
+           " action: { PanelRegression.tabFrames[item.title] = $0 }")
 provider = source / "Services/ModelContainerProvider.swift"
 provider.write_text(provider.read_text().replace(
     "ModelConfiguration(schema: schema)", "ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)"))
@@ -58,6 +79,10 @@ final class SmokeDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--stress-tabs") {
+            Task { @MainActor in await PanelRegression.run() }
+            return
+        }
         let settings = SettingsStore.shared
         settings.pasteTarget = "clipboard"
         settings.enableAppFilter = true
@@ -179,20 +204,30 @@ final class SmokeDelegate: NSObject, NSApplicationDelegate {
         try! data.write(to: URL(fileURLWithPath: "SMOKE_RESULTS_PATH"))
         PanelController.shared.show(mode: .centered)
     }
+
+
 }
 '''.replace("SMOKE_RESULTS_PATH", str(scratch / "results.json")) + bridge)
 
-env = dict(os.environ, DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer")
+env = os.environ.copy()
+env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
 log = scratch / "build.log"
 with log.open("w") as output:
     result = subprocess.run([
         "xcodebuild", "-project", str(scratch / "Repaste/Repaste.xcodeproj"), "-scheme", "Repaste",
-        "-configuration", "Debug", "-derivedDataPath", str(scratch / "build"),
+        "-configuration", "Release" if args.check_panel else "Debug",
+        "-destination", "platform=macOS,arch=" + os.uname().machine, "-derivedDataPath", str(scratch / "build"),
         "PRODUCT_BUNDLE_IDENTIFIER=com.xiaofengchen.Repaste.MultiCopySmoke", "CODE_SIGNING_ALLOWED=NO", "build",
     ], env=env, stdout=output, stderr=subprocess.STDOUT)
 if result.returncode:
     print(log.read_text())
     raise SystemExit(result.returncode)
+if args.check_panel:
+    executable = scratch / "build/Build/Products/Release/Repaste.app/Contents/MacOS/Repaste"
+    for mode in (["--notch"], []):
+        subprocess.run([executable, "--stress-tabs", "--check-restoration", *mode], check=True, timeout=45)
+    temporary.cleanup()
+    raise SystemExit(0)
 print(f"APP={scratch / 'build/Build/Products/Debug/Repaste.app'}")
 print(f"RESULTS={scratch / 'results.json'}")
 print(f"BUILD_LOG={log}")

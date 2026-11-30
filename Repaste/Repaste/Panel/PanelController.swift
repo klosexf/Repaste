@@ -88,6 +88,7 @@ final class PanelController {
     private var resizeTarget = CGRect.zero
     private var resizeElapsed: TimeInterval = 0
     private var pendingContentResize = false
+    private var contentResizeScheduled = false
     private var allowsHoverRecovery = false
     private var reduceMotion = false
 
@@ -138,8 +139,6 @@ final class PanelController {
 
         // 首次渲染即有数据（避免首次展示闪空态）
         viewModel.reload()
-        // 观察内容规模变化，动态调整面板高度
-        observeContentForSizing()
         // Space 切换 / 显示器唤醒后重同步面板
         observeWorkspaceForResync()
         // 点击穿透自愈看门狗（检测「可见但点击穿透」失联态并当场重建）
@@ -308,9 +307,8 @@ final class PanelController {
 
     /// 计算面板目标 frame（宽度固定 500，高度内容自适应；notch 顶部居中贴合屏幕顶 / centered 屏幕居中）
     private func computePanelFrame(screen: NSScreen) -> NSRect {
-        // fittingSize 由 SwiftUI 内容理想尺寸得出（宽度固定 500，列表区受 maxHeight 约束）
-        let fitting = hostingView.fittingSize
-        let height = min(max(fitting.height, 180), maxHeight(for: screen))
+        // 面板宽度固定，直接读取 SwiftUI 的理想高度，避免遍历整个 AppKit 约束树。
+        let height = min(max(hostingView.intrinsicContentSize.height, 180), maxHeight(for: screen))
         let size = CGSize(width: DT.panelWidth, height: height)
 
         // 计算放置原点（AppKit 坐标系：原点在左下角）
@@ -340,8 +338,12 @@ final class PanelController {
             pendingContentResize = true
             return
         }
-        let newFrame = computePanelFrame(screen: screen)
-        guard newFrame != expandedFrame else { return }
+        var newFrame = computePanelFrame(screen: screen)
+        if currentMode == .centered {
+            // 首次呼出仍居中。切换空列表时固定顶边，避免标签栏在两次点击之间滑走。
+            newFrame.origin.y = max(screen.visibleFrame.minY, expandedFrame.maxY - newFrame.height)
+        }
+        guard newFrame != (resizeFrom == nil ? expandedFrame : resizeTarget) else { return }
         transitionView.contentSize = newFrame.size
         if animated && !reduceMotion {
             resizeFrom = expandedFrame
@@ -358,7 +360,9 @@ final class PanelController {
 
     /// 重建面板内容视图（SwiftUI 树全量重置；viewModel 为唯一数据源，跨重建保留）
     private func rebuildContentView() {
-        let hosting = NSHostingView(rootView: PanelView(viewModel: viewModel))
+        let hosting = NSHostingView(rootView: PanelView(viewModel: viewModel, onContentSizeChange: { [weak self] in
+            self?.scheduleContentResize()
+        }))
         // 显式继承旧视图布局：赋 contentView 时 AppKit 通常会接管 frame，
         // 但窗口此刻的 content 布局可能与旧视图 frame 有偏差，显式设置兜底
         hosting.frame = hostingView.frame
@@ -392,22 +396,15 @@ final class PanelController {
 
     // MARK: 内容尺寸观察
 
-    /// 观察面板内容规模（列表条数 / 来源条与提示条显隐 / 模板组数量），
-    /// 变化时动态调整面板高度（面板可见期间）
-    private func observeContentForSizing() {
-        withObservationTracking {
-            _ = viewModel.contentSizeRevision
-        } onChange: {
-            // onChange 回调在非隔离上下文执行，捕获列表挂在 MainActor Task 上
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if self.panel.isVisible,
-                   let screen = self.currentScreen ?? NSScreen.main ?? NSScreen.screens.first {
-                    self.applyPanelFrame(screen: screen, animated: true)
-                }
-                // onChange 触发后观察即失效，重新注册
-                self.observeContentForSizing()
-            }
+    /// 等当前 SwiftUI 更新结束再量尺寸。同一轮内只保留一次请求，始终读取最新布局。
+    private func scheduleContentResize() {
+        guard panel.isVisible, !contentResizeScheduled else { return }
+        contentResizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.contentResizeScheduled = false
+            guard self.panel.isVisible, let screen = self.currentScreen else { return }
+            self.applyPanelFrame(screen: screen, animated: true)
         }
     }
 

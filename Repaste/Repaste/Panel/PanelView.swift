@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 /// 面板主视图（宽 500、panelRadius 圆角、DT.panel 底色；高度自适应内容，超出内部滚动）
 struct PanelView: View {
     let viewModel: PanelViewModel
+    var onContentSizeChange: () -> Void = {}
 
     /// 面板命名坐标系（⋮ 按钮锚点 frame 的参照系，菜单弹出定位用）
     static let coordinateSpaceName = "panel"
@@ -32,7 +33,7 @@ struct PanelView: View {
     /// 来源条滚动状态（当前偏移 + 最大可滚动距离；箭头显隐用）
     @State private var sourceScrollState = HScrollState()
     /// 标签页行横向滚动位置（滚轮映射用）
-    @State private var tabScrollPos = ScrollPosition(edge: .leading)
+    @State private var tabScrollPos = ScrollPosition(idType: String.self)
     /// 标签页行滚动状态
     @State private var tabScrollState = HScrollState()
 
@@ -152,6 +153,7 @@ struct PanelView: View {
             panelHeight = height
         }
         .onAppear { searchFocused = true }
+        .onChange(of: viewModel.contentSizeRevision) { onContentSizeChange() }
         .onChange(of: viewModel.searchFocusRequest) { _, _ in
             searchFocused = true
         }
@@ -306,6 +308,7 @@ struct PanelView: View {
                             PillChip(title: item.title, isSelected: viewModel.selectedTab == item.tab)
                         }
                         .buttonStyle(.mattePress)
+                        .id(item.id)
                     }
                     // 新建模板组入口仍与模板标签一起滚动。
                     Button {
@@ -321,8 +324,14 @@ struct PanelView: View {
                     .help("新建模板组")
                 }
                 .padding(.leading, 14)
+                .scrollTargetLayout()
             }
             .modifier(HorizontalWheelScroll(position: $tabScrollPos, state: $tabScrollState))
+            .onAppear {
+                if viewModel.isGroupTab, let item = tabItems.first(where: { $0.tab == viewModel.selectedTab }) {
+                    tabScrollPos.scrollTo(id: item.id)
+                }
+            }
             Button { viewModel.toggleMultiSelection() } label: {
                 Label(viewModel.isMultiSelecting ? "取消" : "多选",
                       systemImage: viewModel.isMultiSelecting ? "xmark" : "checklist")

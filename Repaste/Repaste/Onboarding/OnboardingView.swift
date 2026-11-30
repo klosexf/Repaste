@@ -176,7 +176,7 @@ struct OnboardingView: View {
             // 默认 Tab 分组（单选；点选即写 SettingsStore.defaultTab）
             InnerCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("打开历史时默认显示")
+                    Text("启动后首次打开时显示")
                         .font(.system(size: 11.5))
                         .foregroundStyle(DT.muted)
                     HStack(spacing: 6) {

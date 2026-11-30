@@ -23,7 +23,7 @@
 - **Clipboard history** — text / image / link / file cards with a 200-entry rolling cap (pinned and template items excluded); search as you type
 - **Multi-copy** — use Select on the right of the tabs to combine text, links and text templates in selection order. Search and filters retain selections; preview, reorder, remove and choose newline / blank line / space before copying once and pasting everything with one `⌘V`.
 - **Multiple image copy (test build)** — select image records, reorder them in the thumbnail preview and copy independent original image files together. Text and images use separate batches. The user has tested multiple-image paste in WeChat successfully. Feishu receiver compatibility still needs testing; receivers may show images or file attachments.
-- **Custom template groups** — each group is a tab at the top of the panel; create as many as you like; `⌘G` turns any history entry into a template, exempt from eviction
+- **Custom template groups** — each group is a tab at the top of the panel; create as many as you like; `⌘G` turns any history entry into a template, exempt from eviction. Reopening the panel during the same app session restores the last selected tab, including custom groups.
 - **Template titles and editing** — Find a template by its title or body preview. Click a text template to copy just its body, or choose **More → Edit** to change its title and text.
 - **One-click link opening** — domain highlighted in bold (anti-phishing); click "Open" to jump straight to the browser; hold `⌥` to temporarily choose which browser to use
 - **⋮ More menu** — actions matched to content type: "Copy without formatting" for text, "View large" for images, plus save-to-template / pin / delete
@@ -76,7 +76,7 @@ A short onboarding guide appears on first launch:
 
 | Step | Content |
 | --- | --- |
-| 1. Welcome to Repaste | Choose the default tab shown when opening the history |
+| 1. Welcome to Repaste | Choose the tab shown the first time you open the panel after launching Repaste |
 | 2. Privacy & local storage | All records stay on this Mac; password-like content is skipped automatically |
 | 3. Give it a try | Slide the mouse to the notch at the top of the screen; done once the panel appears (skippable) |
 
@@ -99,6 +99,8 @@ Or build from the command line:
 ```bash
 xcodebuild -project Repaste/Repaste.xcodeproj -scheme Repaste build
 ```
+
+On a Mac with a graphical session, run `python3 Tests/NativeSmoke/prepare.py --check-panel` to check repeated tab clicks, scrolling, and selection on reopen in both panel modes. The same check runs on pushes and pull requests to main. To build a local DMG, run `python3 scripts/package.py`. It runs the Swift tests and panel checks before archiving.
 
 ## Keyboard Shortcuts
 

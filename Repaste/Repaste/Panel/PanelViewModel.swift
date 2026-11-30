@@ -100,6 +100,7 @@ final class PanelViewModel {
     var selectedTab: PanelTab = .all {
         didSet { resetSelection() }
     }
+    private var appliedDefaultTab: PanelTab?
 
     /// 搜索关键词（模板标题、预览或正文包含匹配，大小写不敏感）
     var searchText: String = "" {
@@ -240,13 +241,17 @@ final class PanelViewModel {
         batchSelection.reconcile(with: Set(clips.map(\.id)))
     }
 
-    /// 面板打开时恢复设置：tab 取 defaultTab、来源筛选按 rememberAppFilter 恢复、重置搜索与键盘选中
+    /// 首次展示或用户更改默认标签时应用设置，其余呼出沿用当前标签。
     func prepareForDisplay() {
         cancelMultiSelection()
         // 提交全部待删除条目（面板重开后不再保留撤销窗口）
         commitAllPendingDeletes()
         reload()
-        selectedTab = PanelTab.fromSettings(settings.defaultTab)
+        let defaultTab = PanelTab.fromSettings(settings.defaultTab)
+        if appliedDefaultTab != defaultTab || (isGroupTab && currentGroup == nil) {
+            selectedTab = defaultTab
+        }
+        appliedDefaultTab = defaultTab
         searchText = ""
         // rememberAppFilter 关闭时不恢复上次来源筛选
         selectedSourceFilter = settings.rememberAppFilter ? settings.lastSourceFilter : nil
