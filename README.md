@@ -10,7 +10,6 @@
 <p align="center">
   <a href="#下载与安装"><img src="https://img.shields.io/badge/platform-macOS%2015%2B-8B6BFF" alt="platform: macOS 15+"></a>
   <a href="#方式二从源码构建开发者"><img src="https://img.shields.io/badge/Swift-5.0-8B6BFF" alt="Swift 5.0"></a>
-  <a href="#技术架构"><img src="https://img.shields.io/badge/dependencies-zero-8B6BFF" alt="零第三方依赖"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-8B6BFF" alt="license: MIT"></a>
 </p>
 
@@ -77,7 +76,7 @@
 
 ### 方式一：下载 DMG（普通用户）
 
-1. 下载 [`Repaste-V0.6.1.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6.1/Repaste-V0.6.1.dmg)（约 2 MB，从 GitHub Releases 下载）
+1. 下载 [`Repaste-V0.7.0.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.7.0/Repaste-V0.7.0.dmg)（约 3.3 MB，从 GitHub Releases 下载）
 2. 双击挂载 DMG，把 **Repaste** 拖到「应用程序」文件夹
 3. 在「应用程序」中打开 Repaste
 
@@ -107,7 +106,7 @@
 
 ### 方式二：从源码构建（开发者）
 
-要求：Xcode 16+、macOS 15+ SDK。项目**零第三方依赖**，无需 Swift Package / CocoaPods 解析。
+要求：Xcode 16+、macOS 15+ SDK。Xcode 会通过 Swift Package Manager 获取 Sparkle 更新框架。
 
 ```bash
 git clone https://github.com/klosexf/Repaste.git
@@ -122,6 +121,10 @@ xcodebuild -project Repaste/Repaste.xcodeproj -scheme Repaste build
 ```
 
 在有图形桌面的 Mac 上运行 `python3 Tests/NativeSmoke/prepare.py --check-panel`，可检查刘海和居中面板的连续点击、滚动和标签恢复。GitHub 会在提交到 main 或向 main 发起拉取请求时运行这项检查。需要打包时运行 `python3 scripts/package.py`，脚本会先运行 Swift 测试和面板检查，通过后才生成 DMG。
+
+**从 0.7.0 开始**，可在「设置 → 常规 → 软件更新」打开自动更新。开关默认关闭。打开时立即检查，运行期间每天检查一次，发现新版本会在后台下载，退出时安装。关闭后停止后续自动更新，已交给安装器的版本会在退出时完成安装。开关关闭时仍可点击「检查更新」。使用 0.6.1 或更早版本的用户，需要先手动安装一次带更新功能的 DMG。
+
+发布前递增显示版本号和构建号。打包脚本使用发布机钥匙串中账户为 `com.xiaofengchen.Repaste` 的 Sparkle 签名密钥。把生成的 DMG 和 `build/releases/v<版本号>/appcast.xml` 一起上传到标签为 `v<版本号>` 的 GitHub Release 草稿，再发布为最新稳定版。应用从这个 Release 读取更新清单。
 
 ## 快捷键
 
@@ -158,7 +161,7 @@ xcodebuild -project Repaste/Repaste.xcodeproj -scheme Repaste build
 | 状态管理 | Observation（`@Observable`） |
 | 全局热键 | Carbon RegisterEventHotKey（零权限） |
 | 剪贴板监听 | NSPasteboard.changeCount 轮询（空闲 CPU ≈ 0） |
-| 第三方依赖 | 无 |
+| 软件更新 | Sparkle 2，验证更新清单和 DMG 签名 |
 
 ```text
 Repaste/
@@ -189,7 +192,7 @@ Repaste/
 - [ ] 右键二级菜单与批量管理（删除 / 固定）
 - [ ] 链接预览卡片（标题与缩略图）
 - [ ] 图片 OCR、拖拽出面板
-- [ ] Sparkle 自动更新
+- [x] 自动更新开关与手动检查更新（从 0.7.0 开始）
 
 ## License
 

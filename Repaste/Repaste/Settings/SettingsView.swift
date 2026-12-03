@@ -38,7 +38,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// 分类标题下的一句描述
     var subtitle: String {
         switch self {
-        case .general: return "启动、面板、粘贴去向与链接行为，改动即时生效。"
+        case .general: return "管理启动、软件更新、面板和粘贴偏好。"
         case .summon: return "刘海悬停、灵敏度与快捷键。"
         case .history: return "保留策略、隐私保护与本地存储，全部只存本机。"
         }
@@ -268,7 +268,7 @@ struct SettingsView: View {
 
 // MARK: - 常规分类
 
-/// 常规分类：启动 / 面板 / 粘贴 / 链接 四张卡片
+/// 常规分类的设置卡片
 struct GeneralSettingsCards: View {
     @Bindable private var settings = SettingsStore.shared
 
@@ -285,6 +285,8 @@ struct GeneralSettingsCards: View {
                     }
                 }
             }
+
+            SoftwareUpdateCard()
 
             // 面板
             SettingsGroupCard(title: "面板") {
@@ -353,6 +355,31 @@ struct GeneralSettingsCards: View {
     /// 跟随系统 + 已安装的常见浏览器（复用 BrowserChooserMenu 的 NSWorkspace 安装检测）
     private static func loadBrowserOptions() -> [PickerOption] {
         BrowserChooserMenu.options().map { PickerOption($0.bundleId ?? "system", $0.name) }
+    }
+}
+
+private struct SoftwareUpdateCard: View {
+    @ObservedObject private var updater = AppUpdater.shared
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+
+    var body: some View {
+        SettingsGroupCard(title: "软件更新") {
+            VStack(alignment: .leading, spacing: 14) {
+                SettingsRow(title: "自动更新", subtitle: "开启后每天检查新版本，自动下载并在退出时安装。") {
+                    MatteToggle(isOn: updater.automaticUpdates) {
+                        updater.setAutomaticUpdates(!updater.automaticUpdates)
+                    }
+                    .disabled(!updater.isReady)
+                    .accessibilityLabel("自动更新")
+                    .accessibilityValue(updater.automaticUpdates ? "已开启" : "已关闭")
+                }
+                SettingsRow(title: "当前版本 \(version)", subtitle: updater.status) {
+                    Button("检查更新…") { updater.checkManually() }
+                        .controlSize(.small)
+                        .disabled(!updater.canCheck)
+                }
+            }
+        }
     }
 }
 

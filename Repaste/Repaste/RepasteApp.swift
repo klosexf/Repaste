@@ -43,6 +43,7 @@ struct RepasteApp: App {
 /// App 代理：启动完成后按需打开首启引导窗口（幂等；完成 / 跳过后不再出现）
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppUpdater.shared.start()
         // 启动就绪动效：刘海苏醒 + 把手残留（已完成首启引导才播--
         // 引导出现的会话由引导第 3 步教学刘海呼出，动效不叠加）
         if SettingsStore.shared.onboardingCompleted {
@@ -63,6 +64,17 @@ final class AppWindowBridge {
 
     /// 设置窗口（懒创建；关闭仅移出屏，会话内复用）
     private var settingsWindow: NSWindow?
+    private var showingUpdateWindow = false
+
+    private var settingsWindowLevel: NSWindow.Level {
+        showingUpdateWindow ? .normal : NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+    }
+
+    /// Sparkle presents regular windows. Keep its installer and result alerts accessible.
+    func showUpdateWindowsAboveSettings(_ showing: Bool) {
+        showingUpdateWindow = showing
+        settingsWindow?.level = settingsWindowLevel
+    }
 
     /// 引导窗口（懒创建；完成 / 跳过后关闭）
     private var onboardingWindow: NSWindow?
@@ -84,7 +96,7 @@ final class AppWindowBridge {
             // 始终压在应用内全部窗口与组件之上：主面板 / 胶囊 / 启动动效均为
             // statusBar 级浮动层（窗口层级全局排序，常规层级永远低于它们），
             // 取 statusBar + 1 保证设置打开期间再呼出的任何组件都盖不住它
-            window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+            window.level = settingsWindowLevel
             settingsWindow = window
         }
         present(settingsWindow)

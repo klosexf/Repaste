@@ -10,7 +10,6 @@
 <p align="center">
   <a href="#download--installation"><img src="https://img.shields.io/badge/platform-macOS%2015%2B-8B6BFF" alt="platform: macOS 15+"></a>
   <a href="#option-2-build-from-source-developers"><img src="https://img.shields.io/badge/Swift-5.0-8B6BFF" alt="Swift 5.0"></a>
-  <a href="#technical-architecture"><img src="https://img.shields.io/badge/dependencies-zero-8B6BFF" alt="zero third-party dependencies"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-8B6BFF" alt="license: MIT"></a>
 </p>
 
@@ -56,7 +55,7 @@ Anti-false-trigger state machine parameters (sensitivity adjustable in Settings)
 
 ### Option 1: Download the DMG (regular users)
 
-1. Download [`Repaste-V0.6.1.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.6.1/Repaste-V0.6.1.dmg) (~2 MB, from GitHub Releases)
+1. Download [`Repaste-V0.7.0.dmg`](https://github.com/klosexf/Repaste/releases/download/v0.7.0/Repaste-V0.7.0.dmg) (~3.3 MB, from GitHub Releases)
 2. Double-click to mount the DMG, then drag **Repaste** into the Applications folder
 3. Open Repaste from Applications
 
@@ -86,7 +85,7 @@ Only if you enable "Paste directly into the active app" (auto-paste) in Settings
 
 ### Option 2: Build from Source (developers)
 
-Requirements: Xcode 16+, macOS 15+ SDK. The project has **zero third-party dependencies** — no Swift Package / CocoaPods resolution needed.
+Requirements: Xcode 16+, macOS 15+ SDK. Xcode resolves the Sparkle updater through Swift Package Manager.
 
 ```bash
 git clone https://github.com/klosexf/Repaste.git
@@ -101,6 +100,10 @@ xcodebuild -project Repaste/Repaste.xcodeproj -scheme Repaste build
 ```
 
 On a Mac with a graphical session, run `python3 Tests/NativeSmoke/prepare.py --check-panel` to check repeated tab clicks, scrolling, and selection on reopen in both panel modes. The same check runs on pushes and pull requests to main. To build a local DMG, run `python3 scripts/package.py`. It runs the Swift tests and panel checks before archiving.
+
+**Updates from 0.7.0.** In Settings → General → Software Update, automatic updates are off by default. Enable them to check immediately and then daily while Repaste runs. New versions download in the background and install on quit. Turning the switch off stops future automatic checks. An update already handed to the installer completes on quit. Manual checks are available with the switch off. Users on 0.6.1 or earlier need to install the first update-enabled DMG manually.
+
+To release, increment the marketing version and build number before packaging. On the signing Mac the script uses the Sparkle key for the Keychain account `com.xiaofengchen.Repaste`. Attach the generated DMG and `build/releases/v<version>/appcast.xml` to the same draft GitHub release tagged `v<version>`, then publish it as the latest stable release. The app reads the feed from that release.
 
 ## Keyboard Shortcuts
 
@@ -137,7 +140,7 @@ Pure native macOS development: SwiftUI builds the UI, AppKit hosts the windows (
 | State management | Observation (`@Observable`) |
 | Global hotkey | Carbon RegisterEventHotKey (zero permissions) |
 | Clipboard polling | NSPasteboard.changeCount polling (idle CPU ≈ 0) |
-| Dependencies | None |
+| Software updates | Sparkle 2, signed feeds and DMGs |
 
 ```text
 Repaste/
@@ -168,7 +171,7 @@ Repaste/
 - [ ] Right-click context menus & batch management (delete / pin)
 - [ ] Link preview cards (title & thumbnail)
 - [ ] Image OCR, drag-out of the panel
-- [ ] Sparkle auto-update
+- [x] Optional automatic updates and manual update checks (from 0.7.0)
 
 ## License
 
